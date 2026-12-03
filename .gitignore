@@ -7,3 +7,5 @@
 __pycache__/
 *.pyc
 submission_*.zip
+# exported AI-agent sessions: go into the submission zip, not into git history
+candidate_kit/transcripts/
