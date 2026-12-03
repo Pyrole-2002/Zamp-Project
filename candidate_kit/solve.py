@@ -1,44 +1,27 @@
-"""Starter: greedy one-to-one matching on amount, no LLM."""
+"""Entry point: match Kestrel's bank lines to invoices.
 
-import csv
+The engine lives in the `recon` package; this file only builds it, runs it and guarantees a
+valid answer. If anything unexpected fails, it returns an empty (but valid) result rather
+than crashing, because a crash scores the same as an empty answer and loses the audit trail.
+"""
+
+import logging
 import os
-from datetime import date, timedelta
+import sys
+import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-def read(data_dir, name):
-    with open(os.path.join(data_dir, name)) as f:
-        return list(csv.DictReader(f))
+from recon.engine import Engine, validate_output  # noqa: E402
+
+log = logging.getLogger("recon")
 
 
 def solve(data_dir, prices, llm):
-    invoices = read(data_dir, "invoices.csv")
-    bank = read(data_dir, "bank.csv")
-    fx = {(r["currency"], r["date"]): float(r["inr_per_unit"]) for r in read(data_dir, "fx_rates.csv")}
-
-    open_inv = sorted(invoices, key=lambda i: i["due_date"])
-    used = set()
-    matches = []
-    for b in bank:
-        amt = float(b["amount_inr"])
-        if amt <= 0:
-            continue
-        d = date.fromisoformat(b["date"])
-        best = None
-        for inv in open_inv:
-            if inv["invoice_id"] in used:
-                continue
-            due = date.fromisoformat(inv["due_date"])
-            if not (due - timedelta(days=3) <= d <= due + timedelta(days=15)):
-                continue
-            expected = float(inv["amount"])
-            if inv["currency"] != "INR":
-                expected *= fx[(inv["currency"], d.isoformat())]
-            if abs(expected - amt) <= max(50, 0.025 * expected):
-                if inv["invoice_no"].split("/")[-1] in b["description"]:
-                    best = inv
-                    break
-                best = best or inv
-        if best:
-            used.add(best["invoice_id"])
-            matches.append({"bank_ids": [b["txn_id"]], "invoice_ids": [best["invoice_id"]]})
-    return {"matches": matches, "needs_review": []}
+    started = time.monotonic()
+    try:
+        result = Engine(data_dir, prices, llm, started=started).run()
+        return validate_output(result.as_output())
+    except Exception:  # last-resort guard; details go to the log, never to stdout
+        log.exception("engine failed; returning an empty result")
+        return {"matches": [], "needs_review": []}

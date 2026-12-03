@@ -1,0 +1,9 @@
+# secrets
+.env
+.env.*
+# LLM reply cache (paid answers; regenerate instead of sharing)
+.llm_cache.jsonl
+# build / runtime junk
+__pycache__/
+*.pyc
+submission_*.zip
